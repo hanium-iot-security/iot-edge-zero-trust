@@ -1,7 +1,5 @@
 # IoT Edge API systemd Deployment Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Raspberry Pi에서 전체 FastAPI Backend를 `iot-edge-api.service`로 안정적으로 실행하고 사설 LAN Health·CORS 검증과 복구 절차를 문서화한다.
 
 **Architecture:** systemd가 필수 `.env`를 읽고 프로젝트 가상환경의 Python으로 Uvicorn을 직접 실행한다. 기존 FastAPI App과 CORS 설정을 재사용하며 새로운 API Runtime 코드는 추가하지 않는다.

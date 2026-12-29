@@ -20,7 +20,7 @@ PR의 최종 로컬 시험 결과를 기준으로 확인한다. 실제 Pi 활성
 
 ## 기준선과 범위
 
-- 작업 전 로컬 `feature/hyunsu-phase8-policy-trust`는 깨끗했고 HEAD는 `8189cd3`였다. 원격 `develop`은 계획 기준 `53ec270`이며 Phase 8 PR #88 head `4ace33c`가 포함된다. 기존 브랜치를 유지하고 `codex/phase9-hyunsoo`를 `origin/develop`에서 생성했다. 이 작업에서 merge, 운영 DB 변경, Pi 배포·재시작은 하지 않았다.
+- 작업 전 로컬 `feature/hyunsu-phase8-policy-trust`는 깨끗했고 HEAD는 `8189cd3`였다. 원격 `develop`은 계획 기준 `53ec270`이며 Phase 8 PR #88 head `4ace33c`가 포함된다. 기존 브랜치를 유지하고 Phase 9 작업 브랜치를 `origin/develop`에서 생성했다. 이 작업에서 merge, 운영 DB 변경, Pi 배포·재시작은 하지 않았다.
 - PR #107(정상 운용 v1), #108(복구), #109(수집 전 점검), #110(모델 정보 API), #111(Pi IPv4 격리)은 2026-10-10 조회 시 open이다. #110은 MQTT를 `LEGACY_CONTRACT_UNAVAILABLE`로 표시하며 새 MQTT Bundle과 실행 근거를 제외 범위에 둔다. AI 정책·경고·Stage 활성화 Migration과 Broker 전용 Feature Migration은 develop 및 공개 PR에서 확인되지 않았다.
 - 이 문서의 로컬 PASS는 임시 SQLite/합성 입력이다. 운영 Pi, 운영 DB 사본, 실제 방화벽·공격 결과가 아니다.
 

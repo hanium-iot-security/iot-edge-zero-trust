@@ -1,7 +1,5 @@
 # Phase 5 Verified Collection Import Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 기존 정상 Packet Capture 16 Sessions와 ESP32 공격 Session 53을 재수집하지 않고, 읽기 전용 검증·연쇄 SHA256·세션별 수집 Commit을 보존하는 `packet-if-dataset-v2` 입력 패키지로 이관한다.
 
 **Architecture:** 순수 Python `VerifiedCollectionManifest` 계약이 수동 실기기 수집 Provenance와 Evidence Hash를 표현한다. Batch Importer는 일관 SQLite Snapshot과 처리 완료 PCAP을 읽기 전용으로 검증해 Collection Manifest, DATA_ONLY Run Manifest, Evidence, Dataset Export Spec을 임시 Directory에 생성하고 전체 성공 시 원자적으로 게시한다. 기존 Dataset v2 Exporter와 Loader는 세션별 Source Commit과 선택적 Collection Manifest 연쇄 검증만 하위 호환 방식으로 확장한다.
@@ -691,12 +689,12 @@ PR body must include:
 - Dataset v2 compatibility changes
 - test outputs actually run
 - Pi execution not yet performed
-- Codex review requested before merge
+- review requested before merge
 - no DB/Migration/API/Frontend/Trust/Firewall changes
 
-- [ ] **Step 6: Leave branch unmerged for Codex review**
+- [ ] **Step 6: Leave branch unmerged for review**
 
-After PR creation, provide the PR number and a compact Codex review prompt focusing on:
+After PR creation, provide the PR number and review points focusing on:
 
 - retrospective provenance honesty
 - path traversal and hash-chain verification

@@ -8,8 +8,6 @@
 > 아래 체크박스는 구현 전 TDD 실행 순서를 보존한 계획 기록이며, 실제 검증 결과는
 > 테스트 출력과 `docs/phase4-esp32-attack-test-runbook.md`의 실기기 기록을 기준으로 한다.
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 실제 `esp32_02` Source IP로 제한된 MQTT Flood를 재현하고 정상 펌웨어로 안전하게 복구할 수 있는 ESP32 Sketch와 실기기 Runbook을 제공한다.
 
 **Architecture:** 정상 송신기와 별도의 `attack_sender` Sketch를 추가하고, 상수 기반 안전 계약을 Python 테스트에서 정적으로 검증한다. 공격 Sketch는 사설 Broker·명시적 활성화·부팅당 1회·4개 Burst·45초 공격 상한과 별도 45초 차단 관측 상한을 강제하며, Runbook은 DB IP 확인부터 공격·격리·정상 복구까지 기록 가능한 절차를 제공한다.
