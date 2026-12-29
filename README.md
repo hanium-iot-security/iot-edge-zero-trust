@@ -18,6 +18,16 @@
 | 서버 상태 | CPU, 메모리, 디스크, 온도, 네트워크 사용량 수집 |
 | 대시보드 | 기기, 이벤트, 패킷, 격리 이력, 서버 상태 조회와 관리 |
 
+## 대시보드
+
+| 기기 관리 | 신뢰점수 이력 |
+| :---: | :---: |
+| <img src="docs/images/dashboard-devices.png" width="420" alt="ESP32 두 대와 Pico의 신뢰점수와 방화벽 상태가 보이는 기기 관리 화면"> | <img src="docs/images/dashboard-trust-history.png" width="420" alt="신뢰점수가 100점에서 75, 65, 45, 25점으로 내려간 기록"> |
+
+시험 환경의 실제 Raspberry Pi에 연결해 2026년 10월에 찍은 화면입니다. ESP32 한 대(`esp32_02`)가 다른 기기의 ID로 메시지를 보내는 등 이상한 통신을 하자 신뢰점수가 100점에서 25점까지 내려갔고, 30점 아래로 떨어져 격리됐습니다. 아래 격리 이력의 26번이 그 기록이며, 이후 차단을 해제했습니다.
+
+<img src="docs/images/dashboard-isolation-history.png" alt="esp32_02가 격리됐다가 차단이 해제된 기록이 보이는 격리 이력 화면">
+
 ## 동작 흐름
 
 ```mermaid
