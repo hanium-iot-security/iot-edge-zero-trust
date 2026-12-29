@@ -3,8 +3,8 @@
 저장되는 detection event_type은 ABNORMAL_PUBLISH_RATE를 사용해야 합니다.
 
 탐지 기준:
-  - 10초 window 동안 publish_count > 15
-  - 또는 min_message_interval < 1.0초
+  - 10초 window 동안 publish_count > 15 (기기별 정책이 있으면 그 기준)
+  - 메시지 간격이 짧다는 이유만으로는 탐지하지 않음
 
 실행 예시:
   python -m attacks.flooding_attack

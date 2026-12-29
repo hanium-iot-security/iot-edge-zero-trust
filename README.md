@@ -1,332 +1,188 @@
-# IoT Edge Zero Trust MVP
+# 제로 트러스트 기반 IoT 엣지 보안 시스템
 
-Hanium 프로젝트용 MQTT 기반 제로 트러스트 IoT 엣지 보안 MVP입니다. ESP32가 Mosquitto로 센서 데이터를 발행하면, Raspberry Pi의 edge worker가 트래픽을 SQLite에 저장하고 분석합니다. FastAPI는 저장된 데이터를 조회 API로 제공하고, 향후 React + Vite 기반 대시보드가 기기 상태를 표시합니다.
+한 번 등록된 IoT 기기라도 계속 지켜보고, 이상한 통신을 보내면 신뢰점수를 깎아 차단하는 Raspberry Pi 서버입니다. 수집, 탐지, 점수 계산, 차단이 모두 Raspberry Pi 5 한 대에서 돌아갑니다.
 
-## 1. 프로젝트 개요
+한이음 드림업 2026 장려상 · 5인 팀 · 2026.04 ~ 2026.11
 
-이 MVP는 MQTT 트래픽으로 범위를 제한합니다. 백엔드는 판단 엔진이 아닙니다. 탐지, Trust Score 갱신, 격리 판단은 `edge/`에서 담당하고, FastAPI는 SQLite를 조회해 대시보드용 JSON을 반환합니다.
+시험 환경은 Raspberry Pi 5(서버), Raspberry Pi 4(공격 시험용), ESP32 두 대, Pico WH와 BME280 센서, 공유기로 구성했습니다.
 
-## 2. MVP 전체 흐름
+## 주요 기능
 
-```txt
-ESP32 -> iot/{device_id}/sensor
-  -> Raspberry Pi의 Mosquitto
-  -> edge/mqtt subscriber
-  -> mqtt_logs
-  -> edge/features 10초 window
-  -> feature_logs
-  -> edge/detection rule 또는 AI 탐지
-  -> detection_events
-  -> edge/trust 점수 및 격리 정책
-  -> devices / isolation_history
-  -> FastAPI /api/*
-  -> React + Vite Dashboard
-```
-
-기본 MQTT 값:
-
-```txt
-정상 topic: iot/{device_id}/sensor
-구독 topic: iot/+/sensor
-기본 device_id: esp32_01
-```
-
-## 3. 폴더 구조
-
-```txt
-backend/     FastAPI 조회 API
-edge/        Raspberry Pi worker와 판단 로직
-attacks/     MQTT 공격 시나리오 스크립트
-ai/          Isolation Forest export/train/predict 스크립트
-db/          SQLite schema, create, seed, reset 스크립트
-data/        학습 데이터와 export 데이터
-tests/       backend/integration 테스트와 작은 샘플
-frontend/    React + Vite 대시보드
-docs/        아키텍처, API, DB, 정책, 시나리오 문서
-infra/       Mosquitto 참고 설정
-firmware/    ESP32 펌웨어 자리
-```
-
-## 4. 역할 분담
-
-| 영역 | 경로 |
+| 영역 | 내용 |
 | --- | --- |
-| MQTT 수집과 feature window | `edge/mqtt`, `edge/features` |
-| Rule 탐지와 공격 스크립트 | `edge/detection`, `attacks` |
-| AI 모델 학습과 추론 | `ai`, `edge/detection/ai_detector.py` |
-| Trust Score와 격리 | `edge/trust` |
-| API와 대시보드 데이터 조회 | `backend/app/routers`, `backend/app/services` |
-| 대시보드 UI | `frontend` |
-| 문서와 시연 흐름 | `docs`, `README.md` |
+| 수집 | MQTT 메시지와 네트워크 패킷을 10초 단위로 모아 특징을 계산 |
+| 탐지 | 규칙 기반 탐지, Isolation Forest 이상 탐지 |
+| 신뢰점수 | 탐지 결과에 따라 기기별 점수를 깎고, 30점 미만이면 격리 |
+| 차단과 복구 | iptables로 격리된 기기를 차단. 관리자가 규칙을 해제하고 기기를 복구 |
+| 기기 관리 | 기기 등록, 기기별 탐지 기준과 AI 적용 방식 설정 |
+| 서버 상태 | CPU, 메모리, 디스크, 온도, 네트워크 사용량 수집 |
+| 대시보드 | 기기, 이벤트, 패킷, 격리 이력, 서버 상태 조회와 관리 |
 
-## 5. 실행 방법
+## 동작 흐름
 
-Python 가상환경:
-
-```bash
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+```mermaid
+flowchart TD
+    D["ESP32, Pico WH"] --> B["Mosquitto"]
+    B --> S["MQTT 메시지 저장"]
+    S --> F["10초 단위 집계"]
+    D --> C["패킷 수집 (tcpdump)"]
+    C --> E["패킷 특징 추출"]
+    F --> O["탐지, 신뢰점수 계산"]
+    E --> O
+    O -->|30점 미만| W["방화벽 Worker"]
+    W --> I["iptables INPUT 차단"]
+    O --> DB[("SQLite")]
+    DB --> A["FastAPI"]
+    A --> R["React 대시보드"]
 ```
 
-Windows PowerShell:
+수집과 탐지 결과는 모두 SQLite에 저장합니다. 탐지와 격리 판단은 `edge/`가 맡고, `backend/`는 조회와 관리자 명령을 처리합니다.
 
-```powershell
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-```
+## 탐지 기준
 
-DB 생성:
+아래 값은 기본값이며, 일부는 기기별 정책으로 바꿀 수 있습니다.
+
+| 이벤트 | 기준 | 감점 |
+| --- | --- | ---: |
+| `DEVICE_ID_MISMATCH` | topic과 payload의 기기 ID가 다름 | 25 |
+| `BROKER_DOS_SUSPECTED` | 10초 동안 브로커로 보낸 SYN 10개 초과, MQTT 패킷 20개 초과 | 25 |
+| `ABNORMAL_PUBLISH_RATE` | 10초 동안 메시지 15건 초과 | 20 |
+| `ABNORMAL_TOPIC` | 10초 동안 허용되지 않은 topic 3건 이상 | 20 |
+| `PACKET_RATE_ANOMALY` | 초당 패킷 10개 초과 | 20 |
+| `BYTE_RATE_ANOMALY` | 초당 2,500바이트 초과 | 20 |
+| `PORT_SCAN` | 10초 동안 목적지 포트 5개 초과, SYN 5개 초과 | 20 |
+| `LARGE_PAYLOAD` | payload 5,120바이트 초과 | 15 |
+| `MALFORMED_PAYLOAD` | 10초 동안 깨진 payload 3건 이상 | 10 |
+| `UNKNOWN_DEVICE` | 등록되지 않은 기기 | 없음 |
+
+메시지 간격이 짧다는 이유만으로는 감점하지 않습니다. 밀려 있던 정상 메시지가 한꺼번에 저장되면 간격이 짧게 기록될 수 있기 때문입니다.
+
+AI가 찾은 이상은 `TRUST_AI_MODE`에 따라 다르게 처리합니다. `observe`에서는 경고만 남기고, `enforce`에서는 점수에 반영합니다. 실제 기기 시험은 `observe`로 진행했습니다.
+
+자세한 기준: [MQTT 규칙](docs/rule-policy.md), [Packet Isolation Forest](docs/packet-if-runbook.md)
+
+## 신뢰점수와 차단
+
+| 점수 | 상태 |
+| --- | --- |
+| 80 ~ 100 | `normal` |
+| 60 ~ 79 | `warning` |
+| 30 ~ 59 | `danger` |
+| 0 ~ 29 | `isolated` |
+
+모든 기기는 100점에서 시작합니다. 같은 원인으로 생긴 이벤트는 대표 하나만 반영하고, 10초 구간마다 최대 30점까지만 깎습니다.
+
+차단 범위는 `FIREWALL_AUTO_SCOPE`로 정합니다.
+
+- `MQTT_IPV4_TCP_1883`(기본값): MQTT 포트만 차단
+- `PI_INPUT_IPV4_ALL`: 기기에서 Raspberry Pi로 들어오는 IPv4 통신을 모두 차단
+
+IPv6와 기기끼리 주고받는 통신은 차단하지 않습니다.
+
+## 실제 기기 시험
+
+ESP32 한 대를 차단하고 해제하면서 네 가지 통신을 확인했습니다.
+
+| 단계 | MQTT | HTTP | UDP | ICMP |
+| --- | --- | --- | --- | --- |
+| 차단 전 | 통신 | 통신 | 통신 | 통신 |
+| MQTT 규칙만 적용 | 차단 | 통신 | 통신 | 통신 |
+| 전체 IPv4 규칙 적용 | 차단 | 차단 | 차단 | 차단 |
+| 모두 해제 | 통신 | 통신 | 통신 | 통신 |
+
+MQTT를 먼저 막고 전체로 넓히던 방식으로 시험한 결과입니다. 지금은 `PI_INPUT_IPV4_ALL`이면 처음부터 규칙 하나로 전체를 막습니다.
+
+시험 기록: [기기 차단과 해제](docs/phase9-pi-input-isolation-validation-20261026.md), [패킷 탐지](docs/packet-runtime-validation-2026-08-25.md)
+
+## 실행 방법
+
+Raspberry Pi 5(Raspberry Pi OS 64-bit)와 Python 3.10에서 시험했습니다. Mosquitto와 패킷 수집, 방화벽 설정은 [Raspberry Pi 설정](docs/raspberry-pi-setup.md)과 아래 운영 문서를 참고해 주세요.
+
+### 설치와 DB 준비
 
 ```bash
+git clone https://github.com/hanium-iot-security/iot-edge-zero-trust.git
+cd iot-edge-zero-trust
+
+python -m venv venv
+source venv/bin/activate      # Windows PowerShell: venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+
 python db/create_tables.py
 python db/seed_devices.py
 ```
 
-Edge 진입점 실행:
+### 수집과 탐지
+
+각각 다른 터미널에서 실행합니다.
 
 ```bash
 python edge/mqtt/subscriber.py
+```
+
+```bash
+# --bootstrap은 새 DB에서 처음 한 번만 실행
 python -m edge.features.run_mqtt_feature_builder \
   --bootstrap --confirm BOOTSTRAP-MQTT-FEATURE-CHECKPOINT
 python -m edge.features.run_mqtt_feature_builder --loop
 ```
 
-위 Bootstrap은 신규 DB에서 최초 1회만 실행합니다. 기존 운영 DB는 임의로
-Bootstrap하지 않고 Phase 4 Cutover 도구로 Checkpoint를 초기화합니다.
-
-탐지 및 Trust Score 실행:
-
 ```bash
-python -m edge.orchestration.run_detection_orchestrator --once
+python -m edge.orchestration.run_detection_orchestrator --loop
 ```
 
-FastAPI 로컬 개발 실행:
+기본 설정에서는 MQTT 규칙 탐지만 실행합니다. 패킷과 AI 탐지는 `.env`의 `ORCHESTRATOR_ENABLED_STAGES`에서 켭니다.
+
+### API와 대시보드
 
 ```bash
 uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-`--reload`는 로컬 개발용입니다. Raspberry Pi 운영 환경에서는 전체 Backend
-API를 `iot-edge-api.service` 하나로 실행합니다.
-
-```bash
-sudo systemctl enable --now iot-edge-api.service
-systemctl is-active iot-edge-api.service
-curl --fail http://127.0.0.1:8000/api/health
-```
-
-설치, CORS, 재시작·재부팅 및 Rollback 절차는
-`docs/phase4-api-deployment-runbook.md`를 따릅니다.
-
-프론트엔드 실행:
-
 ```bash
 cd frontend
+cp .env.example .env
 npm install
 npm run dev
 ```
 
-실제 API 기반으로 실행할 때는 `frontend/.env`에서 아래 값을 사용합니다.
+`--reload`는 로컬 개발용입니다. 운영 환경에서는 `infra/systemd/`의 서비스로 실행하며, API는 `iot-edge-api.service`가 맡습니다. 설치와 되돌리기 순서는 `docs/phase4-api-deployment-runbook.md`에 있습니다.
 
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000/api
-VITE_USE_MOCK=false
+### 테스트
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q tests backend/tests
+
+cd frontend
+npm test
 ```
 
-## 6. API 목록
-
-모든 API는 `/api` prefix를 사용합니다.
+## 폴더 구조
 
 ```txt
-GET /api/health
-GET /api/dashboard/summary
-GET /api/devices
-GET /api/devices/{device_id}
-GET /api/mqtt-logs
-GET /api/feature-logs
-GET /api/detection-events
-GET /api/trust-score/summary
-GET /api/trust-score/{device_id}/history
-GET /api/isolation/history
+edge/       수집, 특징 계산, 탐지, 신뢰점수, 방화벽
+backend/    FastAPI 서버
+frontend/   React + Vite 대시보드
+ai/         Isolation Forest 학습과 평가
+firmware/   ESP32, Pico WH 펌웨어
+attacks/    공격 시험 스크립트
+infra/      systemd, Mosquitto, sudoers 설정
+db/         SQLite 마이그레이션
+tests/      테스트
+docs/       문서
 ```
 
-기기별 feature/event 조회는 중복 endpoint를 만들지 않고 query parameter로 처리합니다.
+공격 시험 스크립트는 직접 관리하는 시험 환경에서만 사용합니다. 시나리오는 [공격 시나리오](docs/test-scenarios.md)에 있습니다.
 
-```txt
-/api/feature-logs?device_id=esp32_01
-/api/detection-events?device_id=esp32_01
-```
+## 문서
 
-## 7. DB schema 요약
-
-| Table | 목적 |
+| 분류 | 문서 |
 | --- | --- |
-| `devices` | 기기 상태, IP, Trust Score, 마지막 수신 시각 |
-| `mqtt_logs` | 원본 MQTT payload와 검증 flag |
-| `feature_logs` | 10초 트래픽 feature window |
-| `detection_events` | Rule 및 AI 탐지 이벤트 |
-| `isolation_history` | Trust Score로 발생한 격리 action |
-| `packet_capture_sessions` | Packet capture session |
-| `packet_capture_segments` | pcap segment window |
-| `packet_feature_logs` | Packet 기반 feature window |
-| `gateway_metrics` | Gateway metric |
-| `detector_checkpoints` | Detector 처리 지점 |
-| `trust_score_history` | Phase 4용 Trust Score window history |
-| `firewall_rules` | Phase 4용 firewall rule 상태 |
-
-실제 SQLite DB 파일은 기본적으로 `backend/data/iot_security.db`에 생성됩니다. 이 파일은 Git에 포함하지 않습니다.
-실행 가능한 schema는 `db/migrations/`와 `db/migration_runner.py`로 관리합니다.
-
-## 8. 규칙 기반 탐지 기준
-
-| 이벤트 타입 | 기준 |
-| --- | --- |
-| `ABNORMAL_PUBLISH_RATE` | 10초 동안 `publish_count > 15` 또는 `min_message_interval < 1.0` |
-| `LARGE_PAYLOAD` | `max_payload_size > 5120` bytes |
-| `MALFORMED_PAYLOAD` | `malformed_payload_count >= 3` |
-| `ABNORMAL_TOPIC` | `abnormal_topic_count >= 3` |
-| `UNKNOWN_DEVICE` | 등록되지 않은 device_id |
-| `DEVICE_ID_MISMATCH` | topic의 device_id와 payload의 device_id가 다름 |
-
-flooding 공격 스크립트 이름은 DB event type이 아닙니다. DB에는 `ABNORMAL_PUBLISH_RATE`를 저장합니다.
-
-## 9. Trust Score 기준
-
-```txt
-초기값: 100
-최소값: 0
-최대값: 100
-
-80-100: normal
-60-79: warning
-30-59: danger
-0-29: isolated
-격리 기준: trust_score < 30
-```
-
-```txt
-Device status: normal, warning, danger, isolated
-isolation_history.action: ISOLATED
-```
-
-같은 feature window에서 여러 이벤트가 발생하면 가장 큰 감점 하나만 반영합니다.
-
-## 10. 공격 시나리오
-
-MVP에서는 실제 악성코드 기반 공격이 아니라, MQTT 통신 행위 기반의 통제 가능한 공격 시나리오를 사용한다.
-
-각 공격 스크립트는 Raspberry Pi의 Mosquitto Broker로 비정상 MQTT 메시지를 publish한다.  
-수신 메시지는 우선 `mqtt_logs`에 저장한다. Rule 기준을 충족하거나 정책 위반이 확인된 경우 `detection_events`에 기록한다. 등록된 기기 기준으로 10초 window 집계가 가능한 메시지만 `feature_logs`에 반영한다.
-
-| 공격 시나리오 | 스크립트 | 저장 event_type | 탐지 기준 |
-| --- | --- | --- | --- |
-| Flooding Attack | `attacks/flooding_attack.py` | `ABNORMAL_PUBLISH_RATE` | 10초 동안 `publish_count > 15` 또는 `min_message_interval < 1.0` |
-| Large Payload Attack | `attacks/large_payload_attack.py` | `LARGE_PAYLOAD` | `max_payload_size > 5120` bytes |
-| Malformed Payload Attack | `attacks/malformed_payload_attack.py` | `MALFORMED_PAYLOAD` | 깨진 JSON 또는 `device_id` 누락 payload 3회 이상 |
-| Abnormal Topic Attack | `attacks/abnormal_topic_attack.py` | `ABNORMAL_TOPIC` | 허용되지 않은 topic 형식 3회 이상 |
-| Unknown Device Attack | `attacks/unknown_device_attack.py` | `UNKNOWN_DEVICE` | 등록되지 않은 `device_id` 사용 |
-| Device ID Mismatch Attack | `attacks/device_id_mismatch_attack.py` | `DEVICE_ID_MISMATCH` | topic의 device_id와 payload의 device_id 불일치 |
-
-`UNKNOWN_DEVICE`는 등록 기기의 Trust Score 감점 대상이 아니라, 미등록 기기 접근 이벤트로 기록하고 즉시 차단 또는 메시지 무시 처리한다.
-
-`DEVICE_ID_MISMATCH`는 topic과 payload의 device_id가 모두 존재하지만 서로 다른 경우에만 적용한다. 단, 미등록 device_id가 포함된 경우에는 `UNKNOWN_DEVICE`를 우선 적용한다.
-
-**Abnormal Topic 테스트 시 subscriber 구독 범위 설정**
-
-`admin/system/control`, `cmd/exec` 등 비정상 topic은 subscriber가 `iot/+/sensor`만 구독하면 수신되지 않아 탐지가 동작하지 않는다.  
-Abnormal Topic 공격 테스트 시에는 `.env`에 아래 설정을 적용해야 한다.
-
-```env
-MQTT_SUBSCRIBE_TOPIC=#
-```
-
-기본값(`iot/+/sensor`)은 정상 운영 구독 범위이며, 통합 테스트 완료 후 되돌린다.
-
-## 11. Git 브랜치 운영 규칙
-
-현재 원격 저장소의 기본 브랜치는 `develop`이며, MVP 개발은 `develop`을 기준으로 진행한다.
-
-원격 저장소 기준 `main` 브랜치는 현재 사용하지 않는다.  
-MVP가 시연 가능한 안정 버전이 되었을 때 `develop`을 기준으로 `main`을 생성하거나 갱신하고, 이후 `main`은 제출, 시연, 릴리즈용 안정 브랜치로 관리한다.
-
-브랜치 운영 기준은 다음과 같다.
-
-```txt
-develop
-- 현재 기본 개발 브랜치
-- 각 기능 브랜치에서 작업한 내용을 PR로 통합하는 기준 브랜치
-
-main
-- MVP 완성 후 사용 예정
-- 시연/제출/릴리즈용 안정 브랜치
-- MVP 완성 시 v1.0.0-mvp 태그를 함께 생성 예정
-
-feature/woomin-mqtt-feature-api
-- MQTT 수집, 10초 window feature 추출, FastAPI 기본 API 작업
-
-feature/sunwoo-rule-attack
-- Rule-based 탐지 로직 및 MQTT 공격 시나리오 스크립트 작업
-
-feature/jongmin-ai-detector
-- Isolation Forest 학습, 모델 저장, AI 이상 탐지 추론 작업
-
-feature/hyunsu-trust-isolation-api
-- Trust Score 계산, 기기 상태 변경, 격리 이력, 관련 API 작업
-
-feature/soyou-dashboard
-- React 대시보드 UI 및 API 연동 작업
-
-docs/project-docs
-- 코드 변경 없이 README, API 명세, DB 명세, 공격 시나리오, 시연 흐름 등 공통 문서만 크게 정리할 때 필요 시 생성
-```
-
-기능 구현과 직접 관련된 문서 수정은 해당 `feature/*` 브랜치에서 함께 수정할 수 있다.
-
-예를 들어 Rule 탐지 코드를 수정하면서 공격 시나리오 문서를 함께 수정하거나, FastAPI API를 추가하면서 API 명세를 함께 수정하는 방식은 허용한다.
-
-단, README 전체 구조 변경이나 공통 문서 대규모 정리는 충돌 방지를 위해 작업 전에 팀원들에게 공유한 뒤 진행한다.
-
-기본 작업 흐름은 다음과 같다.
-
-```txt
-1. develop 브랜치 최신화
-2. 본인 담당 feature 브랜치 생성
-3. 기능 구현 및 관련 문서 수정
-4. commit / push
-5. Pull Request 생성
-6. 리뷰 후 develop에 merge
-7. MVP 안정화 후 main 생성 또는 갱신 및 태그 부여
-```
-
-## 12. Commit Message 규칙
-
-커밋 메시지는 아래 형식을 사용한다.
-
-```txt
-type: 작업 내용 요약
-```
-
-사용 가능한 type은 다음과 같다.
-
-| type | 의미 | 예시 |
-| --- | --- | --- |
-| `feat` | 새로운 기능 추가 | `feat: MQTT subscriber DB 저장 기능 추가` |
-| `fix` | 버그 수정 또는 명세 불일치 수정 | `fix: feature window 중복 저장 오류 수정` |
-| `docs` | 문서 수정 | `docs: Git 브랜치 운영 규칙 보강` |
-| `refactor` | 동작 변경 없는 코드 구조 개선 | `refactor: detection service 모듈 분리` |
-| `test` | 테스트 코드 추가 또는 수정 | `test: mqtt_logs 저장 테스트 추가` |
-| `chore` | 설정, 패키지, 빌드 관련 작업 | `chore: requirements.txt 패키지 추가` |
-| `style` | 포맷팅, 들여쓰기 등 동작 변화 없는 수정 | `style: 코드 포맷 정리` |
-
-## MVP E2E Test
-
-실제 Raspberry Pi + ESP32 기반 MVP E2E 테스트 절차와 결과는 아래 문서를 참고합니다.
-
-- [MVP E2E 테스트 가이드](docs/mvp-e2e-test-guide.md)
-- [MVP E2E 테스트 결과 - 2026-07-02](docs/mvp-e2e-test-results-2026-07-02.md)
-- [Packet Isolation Forest 가이드](docs/packet-if-runbook.md)
-- [Packet IF Dataset Manifest v2 계약](docs/packet-if-dataset-v2.md)
-- [Packet IF Phase 5 평가 가이드](docs/packet-if-phase5-evaluation.md)
-- [Phase 5 Verified Collection Import 운영 가이드](docs/phase5-verified-collection-import.md)
+| 명세 | [API](docs/api-spec.md), [DB](docs/db-schema.md) |
+| 설치와 운영 | [Raspberry Pi 설정](docs/raspberry-pi-setup.md), [API 배포](docs/phase4-api-deployment-runbook.md), [시간 동기화](docs/systemd-time-sync-startup-runbook.md), [서버 상태 수집](docs/gateway-metrics-runbook.md) |
+| 패킷 | [패킷 수집](docs/packet-capture-runbook.md), [특징 추출](docs/packet-feature-runbook.md) |
+| 차단과 복구 | [방화벽 Worker](docs/firewall-runbook.md), [전체 IPv4 차단](docs/direct-ipv4-isolation.md), [기기 복구](docs/baseline-recovery-runbook.md), [DB 백업](docs/db-backup-restore.md) |
+| MQTT 보안 | [기기별 계정과 접근 권한](infra/mosquitto/README.md) |
+| 협업 | [팀 규칙](docs/team-rules.md) |
