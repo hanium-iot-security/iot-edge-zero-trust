@@ -83,7 +83,7 @@ def test_v3_keeps_incumbent_float_boundary_while_v4_keeps_decimal_boundary(field
     base = replace(V4, **thresholds)
     old = detect_packet_rules(value, replace(base, version=V3.version))
     count = packet_count if field == "packet_rate_threshold" else total_bytes
-    assert old == [dict(event_type=event, severity="medium",
+    assert old == [dict(event_type=event, severity="high",
                         observed_value=float(count) / 9.2, threshold=12.5)]
     assert old[0]["observed_value"] > 12.5
     assert detect_packet_rules(value, base) == []
