@@ -1,6 +1,6 @@
 # Phase 8 현수 로컬 검증 기록
 
-기준 브랜치 `codex/phase8-hyunsoo`, 최초 기준 커밋 `559fa41fcd5cdf4deb74219a902ca91a9ec8095b`. 작업 시작 전 `review-pr24`는 깨끗한 상태였다. 로컬에 원격 설정은 없었고, 기존 reflog의 GitHub URL에서 develop을 직접 fetch해 기준 커밋을 확보했다. 최초 fetch 후 `origin/develop`은 `c8ea2bc`였으며, 작업 브랜치는 요청한 `559fa41`에서 생성했다. Git이 표시한 `559fa41` 작성 시각은 2026-08-28 20:01:38 +09:00로, 요청문에 적힌 2026-09-30과 다르다.
+Phase 8 로컬 작업 브랜치의 최초 기준 커밋은 `559fa41fcd5cdf4deb74219a902ca91a9ec8095b`이다. 작업 시작 전 `review-pr24`는 깨끗한 상태였다. 로컬에 원격 설정은 없었고, 기존 reflog의 GitHub URL에서 develop을 직접 fetch해 기준 커밋을 확보했다. 최초 fetch 후 `origin/develop`은 `c8ea2bc`였으며, 작업 브랜치는 요청한 `559fa41`에서 생성했다. Git이 표시한 `559fa41` 작성 시각은 2026-08-28 20:01:38 +09:00로, 요청문에 적힌 2026-09-30과 다르다.
 
 2026-10-02 최초 로컬 통합: develop `aa3660f`와 #84(계약), #86(MQTT 원본 유효성), #87(Migration 007·정책 저장소)를 로컬 브랜치에 병합했다. 이때 원격 PR 승인·병합, push, 운영 DB 변경은 하지 않았다. 병합 전 현수 작업은 `.worktrees/phase8-preserve-20261002` 사본과 `phase8-hyunsoo-before-pr-integration-2026-10-02` stash로 보존했다. Subscriber와 Feature 수집기의 충돌은 두 변경을 함께 반영해 해결했다. 이후 현수 변경은 `6f9a17d`로 커밋·push했다.
 

@@ -1,7 +1,5 @@
 # Phase 5 Raspberry Pi Scenario Hook Implementation Plan
 
-> **For agentic workers:** Implement this plan task-by-task with TDD. Every production change must be preceded by a focused failing test.
-
 **Goal:** Phase 5 Scenario Runner가 동일 Run Context를 Baseline·Cleanup Hook에 전달하고, Raspberry Pi에서 읽기 전용 Baseline 점검과 공격 프로세스 잔존 확인을 수행하도록 한다.
 
 **Architecture:** `ScenarioHookContext`를 불변 dataclass로 추가하고 Runner가 실제 실행 직전에 한 번 생성해 두 Hook에 동일 객체를 전달한다. Pi Baseline은 SQLite read-only 조회와 systemd/process 상태 확인만 수행하며, Cleanup은 공격 프로세스 잔존 여부만 확인한다. Trust Score·Device 상태·Firewall·iptables를 변경하는 자동 복구는 포함하지 않는다.

@@ -1,7 +1,5 @@
 # Operator Trust Compensation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 운영자가 승인한 Trust Score v2 Source Event 한 건의 실제 감점만 자동 역산해 복구하고, 기존 이력을 보존하는 감사 가능한 CLI를 제공한다.
 
 **Architecture:** Migration 004가 전용 `trust_score_compensations` 감사 테이블을 추가한다. `trust_compensation.py`는 SQLite read-only 사전검사와 `BEGIN IMMEDIATE` 기반 Execute를 담당하고, `run_trust_compensation.py`는 입력·JSON·종료 코드를 담당한다. 보상값은 Source History의 `actual_delta`로만 계산하며 Device status는 변경하지 않는다.

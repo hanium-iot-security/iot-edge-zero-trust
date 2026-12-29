@@ -1,7 +1,5 @@
 # Packet Checkpoint Gap Recovery Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 운영자가 승인한 Packet Detector 하나의 Checkpoint 시간 경계를 지정한 COMPLETED Capture Session의 시작점으로 안전하게 전진시키고, 모든 사전조건·백업·변경·감사 결과를 결정적으로 증명하는 Dry-run/Execute CLI를 구현한다.
 
 **Architecture:** `packet_checkpoint_recovery.py`가 Canonical Plan, Git/경로/Session/Lock Gate와 Execute 순서를 조정하고, `packet_checkpoint_recovery_repository.py`가 고정된 SQLite SELECT·조건부 UPDATE·Audit INSERT만 담당한다. Dry-run은 Windows와 POSIX에서 지원하지만, 상이한 Windows Lock 구현 사이의 상호배제를 증명할 수 없으므로 Execute는 POSIX에서만 허용한다. Migration 005는 별도 운영 단계로 적용하며, Execute는 검증된 Plan JSON을 같은 DB·Repository 상태에서 재생성한 뒤 Checkpoint 1건과 Audit 1건만 단일 Transaction으로 변경한다. 기존 Manual Packet Rule/IF Runner는 이미 존재하는 `run_until_for_capture_session()`에 `--session-id`를 전달하도록 최소 수정한다.

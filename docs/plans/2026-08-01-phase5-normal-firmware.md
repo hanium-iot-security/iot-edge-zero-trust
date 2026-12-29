@@ -1,7 +1,5 @@
 # Phase 5 Normal Firmware Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Notion 정책 v1.0의 `NORMAL_PROFILE=0..3`, Canonical Payload, 실제 ESP32 측정값과 안전한 장치 설정 계약을 만족하는 독립 Phase 5 정상 수집 Firmware를 구현한다.
 
 **Architecture:** 기존 MVP Sketch는 수정하지 않고 `phase5_normal_collector`를 새로 추가한다. 추적되지 않는 로컬 Header가 Wi-Fi·Broker·Device Slot·Profile을 소유하고, Sketch는 Topic·Client ID·Payload·Publish 주기를 해당 설정에서 결정한다. Python 계약 테스트로 RED→GREEN을 진행한 뒤 Arduino CLI로 두 Device Slot과 대표 Profile Compile Matrix를 검증한다.
